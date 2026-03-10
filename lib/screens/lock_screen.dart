@@ -15,6 +15,9 @@ class LockScreen extends StatefulWidget {
 class _LockScreenState extends State<LockScreen> {
   final LocalAuthentication auth = LocalAuthentication();
   bool _isAuthenticating = false;
+  
+  // NOTE: If you ever change your package name in build.gradle, update it here!
+  final String myPackageName = 'com.example.app_lock';
 
   @override
   void initState() {
@@ -24,35 +27,47 @@ class _LockScreenState extends State<LockScreen> {
 
   Future<void> _triggerBiometrics() async {
     if (_isAuthenticating) return;
-    
     setState(() => _isAuthenticating = true);
     
     try {
       bool authenticated = await auth.authenticate(
         localizedReason: 'Scan your fingerprint to continue',
-        options: const AuthenticationOptions(
-          stickyAuth: true, 
-          biometricOnly: true,
-        ),
+        options: const AuthenticationOptions(stickyAuth: true, biometricOnly: true),
       );
 
       if (authenticated) {
-        // Unlock Success: Hide lock screen and reveal the app underneath
         SharedPreferences prefs = await SharedPreferences.getInstance();
         await prefs.setBool('show_lock_screen', false);
-        SystemNavigator.pop(); 
+        
+        String? lockedApp = prefs.getString('currently_locking_app');
+        
+        // FEATURE 1: Add the app to the "unlocked session" list
+        if (lockedApp != null) {
+          List<String> session = prefs.getStringList('unlocked_session') ?? [];
+          if (!session.contains(lockedApp)) {
+            session.add(lockedApp);
+            await prefs.setStringList('unlocked_session', session);
+          }
+        }
+
+        // LOCKOUT LOOP FIX
+        if (lockedApp == myPackageName) {
+          // We are unlocking the App Locker itself. Just dismiss the lock screen overlay!
+          if (mounted) Navigator.of(context).pop();
+        } else {
+          // We are unlocking a 3rd party app. Close our app to reveal it underneath.
+          SystemNavigator.pop(); 
+        }
       } else {
-        // Auth Failed / Cancelled: Kick user back to the Android Home Screen for security!
         _kickToHomeScreen();
       }
     } catch (e) {
       _kickToHomeScreen();
     } finally {
-      setState(() => _isAuthenticating = false);
+      if (mounted) setState(() => _isAuthenticating = false);
     }
   }
 
-  // Security Measure: Forces the phone to go to the Home Screen
   Future<void> _kickToHomeScreen() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool('show_lock_screen', false);
@@ -63,21 +78,18 @@ class _LockScreenState extends State<LockScreen> {
       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
     );
     await intent.launch();
-    SystemNavigator.pop(); // Close our locker app
+    SystemNavigator.pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    // PopScope prevents the user from swiping back to bypass the lock
     return PopScope(
       canPop: false, 
       onPopInvoked: (didPop) async {
-        if (!didPop) {
-          await _kickToHomeScreen(); // Kick to home screen if they try to swipe back
-        }
+        if (!didPop) await _kickToHomeScreen();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212), // Deep pitch black/grey
+        backgroundColor: const Color(0xFF121212),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

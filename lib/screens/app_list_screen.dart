@@ -108,7 +108,6 @@ class _AppListScreenState extends State<AppListScreen> {
                         child: app.iconBytes == null ? const Icon(Icons.android) : null,
                       ),
                       title: Text(appName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(packageName, style: const TextStyle(fontSize: 12, color: Colors.grey)),
                       trailing: Switch(
                         activeColor: Theme.of(context).colorScheme.primary,
                         value: isLocked,
