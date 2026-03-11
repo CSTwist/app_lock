@@ -5,6 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 
+// 1. ADD THIS IMPORT
+import 'package:flutter/services.dart';
+
 class LockScreen extends StatefulWidget {
   const LockScreen({super.key});
 
@@ -15,6 +18,9 @@ class LockScreen extends StatefulWidget {
 class _LockScreenState extends State<LockScreen> {
   final LocalAuthentication auth = LocalAuthentication();
   bool _isAuthenticating = false;
+  
+  // 2. CREATE THE BRIDGE TO KOTLIN
+  static const platform = MethodChannel('com.example.app_lock/app_retain');
   
   // NOTE: If you ever change your package name in build.gradle, update it here!
   final String myPackageName = 'com.example.app_lock';
@@ -55,8 +61,8 @@ class _LockScreenState extends State<LockScreen> {
           // We are unlocking the App Locker itself. Just dismiss the lock screen overlay!
           if (mounted) Navigator.of(context).pop();
         } else {
-          // We are unlocking a 3rd party app. Close our app to reveal it underneath.
-          SystemNavigator.pop(); 
+          // 3. FIX THE SUICIDE COMMAND: Hide the app instead of killing it!
+          await platform.invokeMethod('sendToBackground');
         }
       } else {
         _kickToHomeScreen();
@@ -78,7 +84,9 @@ class _LockScreenState extends State<LockScreen> {
       flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK],
     );
     await intent.launch();
-    SystemNavigator.pop();
+    
+    // 4. FIX THE SUICIDE COMMAND HERE TOO
+    await platform.invokeMethod('sendToBackground');
   }
 
   @override
